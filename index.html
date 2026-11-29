@@ -1,0 +1,202 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRADESLOT BOT</title>
+<style>
+body{background:#0b1220;color:white;font-family:Arial;padding:18px}
+.container{max-width:500px;margin:auto}
+.card{background:#17243a;padding:18px;border-radius:14px;margin-bottom:15px}
+h1{color:#31d49a;text-align:center}
+label{display:block;margin:12px 0 6px}
+select,input,button{width:100%;padding:12px;border-radius:8px;border:0;margin-bottom:8px;box-sizing:border-box}
+select,input{background:#263750;color:white}
+button{background:#31d49a;color:#071b16;font-weight:bold}
+.stop{background:#e64b60;color:white}
+.stats{display:flex;justify-content:space-between;gap:8px;text-align:center}
+.stats div{flex:1}
+.number{font-size:24px;color:#31d49a}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>TRADESLOT</h1>
+<p style="text-align:center">MATCHES & DIFFERS BOT</p>
+
+<div class="card">
+<h3>Connection</h3>
+<p id="status">Disconnected</p>
+<label>Deriv App ID</label>
+<input id="appid" placeholder="Enter App ID">
+<label>Market</label>
+<select id="market">
+<option value="1HZ100V">Volatility 100 (1s)</option>
+<option value="1HZ75V">Volatility 75 (1s)</option>
+<option value="1HZ50V">Volatility 50 (1s)</option>
+<option value="1HZ25V">Volatility 25 (1s)</option>
+<option value="1HZ10V">Volatility 10 (1s)</option>
+<option value="R_100">Volatility 100</option>
+<option value="R_75">Volatility 75</option>
+<option value="R_50">Volatility 50</option>
+<option value="R_25">Volatility 25</option>
+<option value="R_10">Volatility 10</option>
+</select>
+
+<label>Contract</label>
+<select id="contract">
+<option value="DIGITDIFF">DIFFERS</option>
+<option value="DIGITMATCH">MATCHES</option>
+</select>
+
+<label>Choose digit</label>
+<select id="digit">
+<option>0</option><option>1</option>
+<option>2</option><option>3</option>
+<option>4</option><option>5</option>
+<option>6</option><option>7</option>
+<option>8</option><option>9</option>
+</select>
+
+<button onclick="startBot()">START BOT</button>
+<button class="stop" onclick="stopBot()">STOP BOT</button>
+</div>
+
+<div class="card">
+<h3>Live Market</h3>
+<p>Price: <span id="price">---</span></p>
+<p>Last digit: <span id="lastdigit">---</span></p>
+<p>Ticks: <span id="ticks">0</span></p>
+</div>
+
+<div class="card stats">
+<div>Trades<div class="number" id="trades">0</div></div>
+<div>Wins<div class="number" id="wins">0</div></div>
+<div>Losses<div class="number" id="losses">0</div></div>
+</div>
+
+<div class="card">
+<h3>Activity</h3>
+<div id="log">Waiting for connection...</div>
+</div>
+
+<p style="color:#aab8ca;font-size:12px">
+Paper trading only. No real-money orders are placed.
+</p>
+</div>
+
+<script>
+let socket=null;
+let running=false;
+let trades=0,wins=0,losses=0,ticks=0;
+
+function log(text){
+let box=document.getElementById("log");
+box.innerHTML=text+"<br>"+box.innerHTML;
+}
+
+function startBot(){
+if(running)return;
+
+let appid=document.getElementById("appid").value.trim();
+
+if(!appid){
+alert("Enter your Deriv App ID");
+return;
+}
+
+running=true;
+document.getElementById("status").innerText="Connecting...";
+
+socket=new WebSocket(
+"wss://ws.derivws.com/websockets/v3?app_id="+appid
+);
+
+socket.onopen=()=>{
+document.getElementById("status").innerText="Connected";
+log("Connected to Deriv.");
+
+socket.send(JSON.stringify({
+ticks:document.getElementById("market").value,
+subscribe:1
+}));
+};
+
+let previous=false;
+
+socket.onmessage=(event)=>{
+let data=JSON.parse(event.data);
+
+if(data.error){
+log("Error: "+data.error.message);
+stopBot();
+return;
+}
+
+if(data.msg_type==="tick"){
+let tick=data.tick;
+let price=Number(tick.quote);
+let digit=Number(
+price.toFixed(tick.pip_size)
+.replace(".","").slice(-1)
+);
+
+ticks++;
+
+document.getElementById("price").innerText=tick.quote;
+document.getElementById("lastdigit").innerText=digit;
+document.getElementById("ticks").innerText=ticks;
+
+if(previous && running){
+let chosen=Number(document.getElementById("digit").value);
+let type=document.getElementById("contract").value;
+
+let won=type==="DIGITDIFF"
+? digit!==chosen
+: digit===chosen;
+
+trades++;
+
+if(won){
+wins++;
+log("SIMULATED WIN: "+digit);
+}else{
+losses++;
+log("SIMULATED LOSS: "+digit);
+}
+
+document.getElementById("trades").innerText=trades;
+document.getElementById("wins").innerText=wins;
+document.getElementById("losses").innerText=losses;
+}
+
+previous=true;
+}
+};
+
+socket.onerror=()=>{
+log("Connection error.");
+stopBot();
+};
+
+socket.onclose=()=>{
+running=false;
+document.getElementById("status").innerText="Disconnected";
+};
+}
+
+function stopBot(){
+running=false;
+if(socket){
+let old=socket;
+socket=null;
+old.close();
+}
+document.getElementById("status").innerText="Stopped";
+log("Bot stopped.");
+}
+</script>
+</body>
+  </html>
+  
